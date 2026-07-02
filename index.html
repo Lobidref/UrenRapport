@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Uren Overzicht — Bij5 & Mirell</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js" integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi" crossorigin="anonymous"></script>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f0f2f5; color: #1a1a2e; padding: 24px; margin: 0;
+  }
+  header {
+    border-radius: 16px; padding: 24px 32px; margin-bottom: 20px;
+    color: #fff; transition: background 0.3s ease;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
+  }
+  header.zaak-bij5 { background: linear-gradient(135deg, #0e2f28 0%, #124a3d 60%, #16a085 100%); }
+  header.zaak-mirell { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%); }
+  header h1 { margin: 0 0 4px 0; font-size: 24px; }
+  header .subtitle { opacity: 0.85; font-size: 14px; }
+
+  .zaak-switch { display: flex; background: rgba(255,255,255,0.15); border-radius: 12px; padding: 4px; gap: 4px; }
+  .zaak-btn {
+    border: none; padding: 10px 22px; border-radius: 9px; font-size: 15px; font-weight: 600;
+    cursor: pointer; background: transparent; color: #fff; opacity: 0.65; transition: all 0.15s;
+  }
+  .zaak-btn.active { background: #fff; opacity: 1; }
+  .zaak-btn.active.bij5 { color: #16a085; }
+  .zaak-btn.active.mirell { color: #0f3460; }
+
+  .panel {
+    background: #fff; border-radius: 14px; padding: 20px 24px; margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  }
+  .panel-title { font-size: 15px; font-weight: 700; margin-bottom: 14px; color: #1a1a2e; }
+
+  .controls-row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .control-group { display: flex; flex-direction: column; gap: 8px; }
+  .control-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #888; font-weight: 700; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; max-width: 520px; }
+  .chip {
+    border: 1.5px solid #dde1e7; background: #fff; color: #444; padding: 6px 14px; border-radius: 20px;
+    font-size: 13px; cursor: pointer; font-weight: 600; transition: all 0.12s; user-select: none;
+  }
+  .chip:hover { border-color: #aaa; }
+  .chip.active { color: #fff; border-color: transparent; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 16px; margin-bottom: 20px; }
+  .kpi-card { background: #fff; border-radius: 14px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(0,0,0,.06); border-top: 4px solid #ccc; }
+  .kpi-label { font-size: 12px; color: #888; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+  .kpi-value { font-size: 26px; font-weight: 800; color: #1a1a2e; }
+  .kpi-sub { font-size: 12px; color: #999; margin-top: 4px; }
+  .kpi-diff { font-size: 13px; font-weight: 700; margin-top: 6px; }
+  .pos { color: #27ae60; } .neg { color: #e74c3c; } .neu { color: #888; }
+
+  .chart-wrap { position: relative; height: 340px; }
+  .two-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #eef0f3; }
+  th:first-child, td:first-child { text-align: left; font-weight: 600; }
+  thead th { background: #f7f8fa; font-weight: 700; color: #555; position: sticky; top: 0; }
+  tbody tr:hover { background: #fafbfc; }
+  tfoot td { font-weight: 800; border-top: 2px solid #ddd; background: #f7f8fa; }
+
+  .note { font-size: 12.5px; color: #999; margin-top: 10px; line-height: 1.5; }
+  .badge { display:inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; background:#eef0f3; color:#666; margin-left:6px; }
+</style>
+</head>
+<body>
+
+<header id="mainHeader">
+  <div>
+    <h1 id="headerTitle">Uren Overzicht</h1>
+    <div class="subtitle" id="headerSubtitle">Gewerkte uren per afdeling, per maand en per jaar</div>
+  </div>
+  <div class="zaak-switch">
+    <button class="zaak-btn bij5" id="btnBij5" onclick="setZaak('Bij5')">Bij5</button>
+    <button class="zaak-btn mirell" id="btnMirell" onclick="setZaak('Mirell')">Mirell</button>
+  </div>
+</header>
+
+<div class="panel">
+  <div class="controls-row">
+    <div class="control-group">
+      <div class="control-label">Afdeling</div>
+      <div class="chip-row" id="afdelingChips"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Jaren vergelijken</div>
+      <div class="chip-row" id="jaarChips"></div>
+    </div>
+  </div>
+</div>
+
+<div class="kpi-grid" id="kpiGrid"></div>
+
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-title">Uren per maand — vergelijking tussen jaren</div>
+    <div class="chart-wrap"><canvas id="monthChart"></canvas></div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Totaal uren per jaar (per afdeling gestapeld)</div>
+    <div class="chart-wrap"><canvas id="yearChart"></canvas></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title" id="tableTitle">Detailtabel</div>
+  <div style="overflow-x:auto;">
+    <table id="detailTable"></table>
+  </div>
+  <div class="note">Uren = werkelijk gewerkte uren ("Gewerkt"), niet ingeplande uren. Uren van medewerkers die tijdelijk bij de andere zaak hebben gewerkt zijn niet meegeteld — elke zaak toont uitsluitend haar eigen personeel.</div>
+</div>
+
+<script>
+const DATA = {"Bij5": {"afdelingen": ["Extern", "Kantoor", "Keuken", "Onderhoud", "Restaurant", "Was"], "jaren": [2023, 2024, 2025, 2026], "records": [{"jaar": 2023, "maand": 3, "afdeling": "Kantoor", "gewerkt": 19.52, "ingepland": 0.0}, {"jaar": 2023, "maand": 3, "afdeling": "Keuken", "gewerkt": 1311.33, "ingepland": 1442.5}, {"jaar": 2023, "maand": 3, "afdeling": "Onderhoud", "gewerkt": 17.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 3, "afdeling": "Restaurant", "gewerkt": 1735.52, "ingepland": 1773.25}, {"jaar": 2023, "maand": 3, "afdeling": "Was", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 12, "afdeling": "Extern", "gewerkt": 14.42, "ingepland": 0.0}, {"jaar": 2023, "maand": 12, "afdeling": "Kantoor", "gewerkt": 62.55, "ingepland": 0.0}, {"jaar": 2023, "maand": 12, "afdeling": "Keuken", "gewerkt": 1085.32, "ingepland": 1115.5}, {"jaar": 2023, "maand": 12, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 12, "afdeling": "Restaurant", "gewerkt": 1514.29, "ingepland": 1516.0}, {"jaar": 2023, "maand": 12, "afdeling": "Was", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 1, "afdeling": "Kantoor", "gewerkt": 45.28, "ingepland": 0.0}, {"jaar": 2024, "maand": 1, "afdeling": "Keuken", "gewerkt": 978.76, "ingepland": 1072.5}, {"jaar": 2024, "maand": 1, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 1, "afdeling": "Restaurant", "gewerkt": 1242.47, "ingepland": 1310.5}, {"jaar": 2024, "maand": 1, "afdeling": "Was", "gewerkt": 5.25, "ingepland": 0.0}, {"jaar": 2024, "maand": 2, "afdeling": "Extern", "gewerkt": 5.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 2, "afdeling": "Keuken", "gewerkt": 1046.16, "ingepland": 1138.5}, {"jaar": 2024, "maand": 2, "afdeling": "Onderhoud", "gewerkt": 10.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 2, "afdeling": "Restaurant", "gewerkt": 1279.36, "ingepland": 1438.5}, {"jaar": 2024, "maand": 2, "afdeling": "Was", "gewerkt": 7.87, "ingepland": 0.0}, {"jaar": 2024, "maand": 3, "afdeling": "Extern", "gewerkt": 12.42, "ingepland": 0.0}, {"jaar": 2024, "maand": 3, "afdeling": "Kantoor", "gewerkt": 11.91, "ingepland": 0.0}, {"jaar": 2024, "maand": 3, "afdeling": "Keuken", "gewerkt": 1059.32, "ingepland": 1144.0}, {"jaar": 2024, "maand": 3, "afdeling": "Onderhoud", "gewerkt": 43.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 3, "afdeling": "Restaurant", "gewerkt": 1564.35, "ingepland": 1681.25}, {"jaar": 2024, "maand": 3, "afdeling": "Was", "gewerkt": 3.88, "ingepland": 0.0}, {"jaar": 2024, "maand": 4, "afdeling": "Extern", "gewerkt": 7.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 4, "afdeling": "Kantoor", "gewerkt": 17.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 4, "afdeling": "Keuken", "gewerkt": 1054.35, "ingepland": 1186.5}, {"jaar": 2024, "maand": 4, "afdeling": "Onderhoud", "gewerkt": 39.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 4, "afdeling": "Restaurant", "gewerkt": 1338.96, "ingepland": 1534.5}, {"jaar": 2024, "maand": 4, "afdeling": "Was", "gewerkt": 5.34, "ingepland": 0.0}, {"jaar": 2024, "maand": 5, "afdeling": "Extern", "gewerkt": 7.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 5, "afdeling": "Keuken", "gewerkt": 1013.5, "ingepland": 1138.0}, {"jaar": 2024, "maand": 5, "afdeling": "Onderhoud", "gewerkt": 11.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 5, "afdeling": "Restaurant", "gewerkt": 1432.66, "ingepland": 1695.5}, {"jaar": 2024, "maand": 5, "afdeling": "Was", "gewerkt": 3.33, "ingepland": 0.0}, {"jaar": 2024, "maand": 6, "afdeling": "Kantoor", "gewerkt": 20.38, "ingepland": 0.0}, {"jaar": 2024, "maand": 6, "afdeling": "Keuken", "gewerkt": 917.34, "ingepland": 967.5}, {"jaar": 2024, "maand": 6, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 6, "afdeling": "Restaurant", "gewerkt": 1537.01, "ingepland": 1840.5}, {"jaar": 2024, "maand": 6, "afdeling": "Was", "gewerkt": 10.43, "ingepland": 0.0}, {"jaar": 2024, "maand": 7, "afdeling": "Extern", "gewerkt": 7.57, "ingepland": 0.0}, {"jaar": 2024, "maand": 7, "afdeling": "Kantoor", "gewerkt": 17.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 7, "afdeling": "Keuken", "gewerkt": 812.84, "ingepland": 923.5}, {"jaar": 2024, "maand": 7, "afdeling": "Onderhoud", "gewerkt": 12.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 7, "afdeling": "Restaurant", "gewerkt": 1419.97, "ingepland": 1699.25}, {"jaar": 2024, "maand": 7, "afdeling": "Was", "gewerkt": 2.05, "ingepland": 0.0}, {"jaar": 2024, "maand": 8, "afdeling": "Extern", "gewerkt": 19.25, "ingepland": 0.0}, {"jaar": 2024, "maand": 8, "afdeling": "Kantoor", "gewerkt": 77.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 8, "afdeling": "Keuken", "gewerkt": 946.16, "ingepland": 1010.5}, {"jaar": 2024, "maand": 8, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 8, "afdeling": "Restaurant", "gewerkt": 1991.4, "ingepland": 2155.5}, {"jaar": 2024, "maand": 8, "afdeling": "Was", "gewerkt": 3.1, "ingepland": 0.0}, {"jaar": 2024, "maand": 9, "afdeling": "Keuken", "gewerkt": 919.92, "ingepland": 1029.75}, {"jaar": 2024, "maand": 9, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 9, "afdeling": "Restaurant", "gewerkt": 1250.94, "ingepland": 1520.75}, {"jaar": 2024, "maand": 9, "afdeling": "Was", "gewerkt": 4.75, "ingepland": 0.0}, {"jaar": 2023, "maand": 4, "afdeling": "Kantoor", "gewerkt": 16.17, "ingepland": 0.0}, {"jaar": 2023, "maand": 4, "afdeling": "Keuken", "gewerkt": 1196.3, "ingepland": 1263.0}, {"jaar": 2023, "maand": 4, "afdeling": "Onderhoud", "gewerkt": 18.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 4, "afdeling": "Restaurant", "gewerkt": 1869.23, "ingepland": 1731.0}, {"jaar": 2023, "maand": 4, "afdeling": "Was", "gewerkt": 4.83, "ingepland": 0.0}, {"jaar": 2024, "maand": 10, "afdeling": "Extern", "gewerkt": 24.25, "ingepland": 0.0}, {"jaar": 2024, "maand": 10, "afdeling": "Kantoor", "gewerkt": 8.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 10, "afdeling": "Keuken", "gewerkt": 1077.53, "ingepland": 1193.5}, {"jaar": 2024, "maand": 10, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 10, "afdeling": "Restaurant", "gewerkt": 1294.07, "ingepland": 1601.25}, {"jaar": 2024, "maand": 10, "afdeling": "Was", "gewerkt": 4.88, "ingepland": 0.0}, {"jaar": 2024, "maand": 11, "afdeling": "Extern", "gewerkt": 15.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 11, "afdeling": "Kantoor", "gewerkt": 33.02, "ingepland": 0.0}, {"jaar": 2024, "maand": 11, "afdeling": "Keuken", "gewerkt": 1105.81, "ingepland": 1157.5}, {"jaar": 2024, "maand": 11, "afdeling": "Onderhoud", "gewerkt": 14.09, "ingepland": 0.0}, {"jaar": 2024, "maand": 11, "afdeling": "Restaurant", "gewerkt": 1536.83, "ingepland": 1836.0}, {"jaar": 2024, "maand": 11, "afdeling": "Was", "gewerkt": 8.89, "ingepland": 0.0}, {"jaar": 2024, "maand": 12, "afdeling": "Kantoor", "gewerkt": 25.68, "ingepland": 0.0}, {"jaar": 2024, "maand": 12, "afdeling": "Keuken", "gewerkt": 1026.97, "ingepland": 1048.25}, {"jaar": 2024, "maand": 12, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2024, "maand": 12, "afdeling": "Restaurant", "gewerkt": 1312.89, "ingepland": 1510.5}, {"jaar": 2024, "maand": 12, "afdeling": "Was", "gewerkt": 21.78, "ingepland": 0.0}, {"jaar": 2025, "maand": 1, "afdeling": "Kantoor", "gewerkt": 12.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 1, "afdeling": "Keuken", "gewerkt": 1032.07, "ingepland": 1132.5}, {"jaar": 2025, "maand": 1, "afdeling": "Onderhoud", "gewerkt": 13.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 1, "afdeling": "Restaurant", "gewerkt": 1286.86, "ingepland": 1576.5}, {"jaar": 2025, "maand": 1, "afdeling": "Was", "gewerkt": 16.18, "ingepland": 0.0}, {"jaar": 2025, "maand": 2, "afdeling": "Kantoor", "gewerkt": 8.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 2, "afdeling": "Keuken", "gewerkt": 989.5, "ingepland": 1050.5}, {"jaar": 2025, "maand": 2, "afdeling": "Onderhoud", "gewerkt": 26.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 2, "afdeling": "Restaurant", "gewerkt": 1266.95, "ingepland": 1416.75}, {"jaar": 2025, "maand": 2, "afdeling": "Was", "gewerkt": 12.51, "ingepland": 0.0}, {"jaar": 2025, "maand": 3, "afdeling": "Kantoor", "gewerkt": 11.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 3, "afdeling": "Keuken", "gewerkt": 1049.2, "ingepland": 1124.5}, {"jaar": 2025, "maand": 3, "afdeling": "Onderhoud", "gewerkt": 15.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 3, "afdeling": "Restaurant", "gewerkt": 1406.26, "ingepland": 1599.5}, {"jaar": 2025, "maand": 3, "afdeling": "Was", "gewerkt": 14.85, "ingepland": 0.0}, {"jaar": 2025, "maand": 4, "afdeling": "Extern", "gewerkt": 7.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 4, "afdeling": "Kantoor", "gewerkt": 7.05, "ingepland": 0.0}, {"jaar": 2025, "maand": 4, "afdeling": "Keuken", "gewerkt": 1039.89, "ingepland": 1093.0}, {"jaar": 2025, "maand": 4, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 4, "afdeling": "Restaurant", "gewerkt": 1623.45, "ingepland": 1742.0}, {"jaar": 2025, "maand": 4, "afdeling": "Was", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 5, "afdeling": "Kantoor", "gewerkt": 14.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 5, "afdeling": "Keuken", "gewerkt": 1131.28, "ingepland": 1197.5}, {"jaar": 2025, "maand": 5, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 5, "afdeling": "Restaurant", "gewerkt": 1701.39, "ingepland": 1947.5}, {"jaar": 2025, "maand": 5, "afdeling": "Was", "gewerkt": 13.08, "ingepland": 0.0}, {"jaar": 2025, "maand": 6, "afdeling": "Kantoor", "gewerkt": 19.35, "ingepland": 0.0}, {"jaar": 2025, "maand": 6, "afdeling": "Keuken", "gewerkt": 1008.87, "ingepland": 1073.0}, {"jaar": 2025, "maand": 6, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 6, "afdeling": "Restaurant", "gewerkt": 1403.3, "ingepland": 1624.75}, {"jaar": 2025, "maand": 6, "afdeling": "Was", "gewerkt": 10.68, "ingepland": 0.0}, {"jaar": 2025, "maand": 7, "afdeling": "Kantoor", "gewerkt": 16.91, "ingepland": 0.0}, {"jaar": 2025, "maand": 7, "afdeling": "Keuken", "gewerkt": 1154.26, "ingepland": 1200.5}, {"jaar": 2025, "maand": 7, "afdeling": "Onderhoud", "gewerkt": 13.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 7, "afdeling": "Restaurant", "gewerkt": 1565.93, "ingepland": 1765.0}, {"jaar": 2023, "maand": 5, "afdeling": "Kantoor", "gewerkt": 5.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 5, "afdeling": "Keuken", "gewerkt": 1338.43, "ingepland": 1291.5}, {"jaar": 2023, "maand": 5, "afdeling": "Onderhoud", "gewerkt": 28.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 5, "afdeling": "Restaurant", "gewerkt": 1816.78, "ingepland": 1745.5}, {"jaar": 2023, "maand": 5, "afdeling": "Was", "gewerkt": 3.08, "ingepland": 0.0}, {"jaar": 2025, "maand": 8, "afdeling": "Kantoor", "gewerkt": 9.59, "ingepland": 0.0}, {"jaar": 2025, "maand": 8, "afdeling": "Keuken", "gewerkt": 1022.03, "ingepland": 1052.5}, {"jaar": 2025, "maand": 8, "afdeling": "Onderhoud", "gewerkt": 11.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 8, "afdeling": "Restaurant", "gewerkt": 1930.76, "ingepland": 2105.0}, {"jaar": 2025, "maand": 8, "afdeling": "Was", "gewerkt": 5.53, "ingepland": 0.0}, {"jaar": 2025, "maand": 9, "afdeling": "Kantoor", "gewerkt": 212.14, "ingepland": 0.0}, {"jaar": 2025, "maand": 9, "afdeling": "Keuken", "gewerkt": 914.61, "ingepland": 955.0}, {"jaar": 2025, "maand": 9, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 9, "afdeling": "Restaurant", "gewerkt": 1405.91, "ingepland": 1552.75}, {"jaar": 2025, "maand": 9, "afdeling": "Was", "gewerkt": 13.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 10, "afdeling": "Kantoor", "gewerkt": 219.96, "ingepland": 0.0}, {"jaar": 2025, "maand": 10, "afdeling": "Keuken", "gewerkt": 1157.78, "ingepland": 1181.5}, {"jaar": 2025, "maand": 10, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 10, "afdeling": "Restaurant", "gewerkt": 1362.33, "ingepland": 1611.5}, {"jaar": 2025, "maand": 10, "afdeling": "Was", "gewerkt": 30.92, "ingepland": 0.0}, {"jaar": 2025, "maand": 11, "afdeling": "Kantoor", "gewerkt": 176.87, "ingepland": 0.0}, {"jaar": 2025, "maand": 11, "afdeling": "Keuken", "gewerkt": 1220.97, "ingepland": 1236.5}, {"jaar": 2025, "maand": 11, "afdeling": "Onderhoud", "gewerkt": 15.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 11, "afdeling": "Restaurant", "gewerkt": 1517.84, "ingepland": 1632.5}, {"jaar": 2025, "maand": 12, "afdeling": "Kantoor", "gewerkt": 151.72, "ingepland": 0.0}, {"jaar": 2025, "maand": 12, "afdeling": "Keuken", "gewerkt": 1185.78, "ingepland": 1212.5}, {"jaar": 2025, "maand": 12, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 12, "afdeling": "Restaurant", "gewerkt": 1289.8, "ingepland": 1465.5}, {"jaar": 2026, "maand": 1, "afdeling": "Kantoor", "gewerkt": 157.86, "ingepland": 0.0}, {"jaar": 2026, "maand": 1, "afdeling": "Keuken", "gewerkt": 1132.44, "ingepland": 1212.75}, {"jaar": 2026, "maand": 1, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 1, "afdeling": "Restaurant", "gewerkt": 1329.96, "ingepland": 1466.0}, {"jaar": 2026, "maand": 1, "afdeling": "Was", "gewerkt": 6.18, "ingepland": 0.0}, {"jaar": 2026, "maand": 2, "afdeling": "Kantoor", "gewerkt": 4.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 2, "afdeling": "Keuken", "gewerkt": 1066.02, "ingepland": 1148.0}, {"jaar": 2026, "maand": 2, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 2, "afdeling": "Restaurant", "gewerkt": 1332.68, "ingepland": 1519.75}, {"jaar": 2026, "maand": 3, "afdeling": "Kantoor", "gewerkt": 6.25, "ingepland": 0.0}, {"jaar": 2026, "maand": 3, "afdeling": "Keuken", "gewerkt": 1256.96, "ingepland": 1300.5}, {"jaar": 2026, "maand": 3, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 3, "afdeling": "Restaurant", "gewerkt": 1395.51, "ingepland": 1574.0}, {"jaar": 2026, "maand": 4, "afdeling": "Extern", "gewerkt": 10.03, "ingepland": 0.0}, {"jaar": 2026, "maand": 4, "afdeling": "Keuken", "gewerkt": 1208.35, "ingepland": 1280.5}, {"jaar": 2026, "maand": 4, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 4, "afdeling": "Restaurant", "gewerkt": 1494.93, "ingepland": 1696.5}, {"jaar": 2026, "maand": 5, "afdeling": "Extern", "gewerkt": 9.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 5, "afdeling": "Kantoor", "gewerkt": 6.11, "ingepland": 0.0}, {"jaar": 2026, "maand": 5, "afdeling": "Keuken", "gewerkt": 1292.28, "ingepland": 1295.0}, {"jaar": 2026, "maand": 5, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 5, "afdeling": "Restaurant", "gewerkt": 1612.37, "ingepland": 1814.0}, {"jaar": 2026, "maand": 5, "afdeling": "Was", "gewerkt": 6.75, "ingepland": 0.0}, {"jaar": 2023, "maand": 6, "afdeling": "Kantoor", "gewerkt": 10.6, "ingepland": 0.0}, {"jaar": 2023, "maand": 6, "afdeling": "Keuken", "gewerkt": 1261.13, "ingepland": 1310.5}, {"jaar": 2023, "maand": 6, "afdeling": "Onderhoud", "gewerkt": 31.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 6, "afdeling": "Restaurant", "gewerkt": 2001.04, "ingepland": 1835.25}, {"jaar": 2023, "maand": 6, "afdeling": "Was", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 6, "afdeling": "Kantoor", "gewerkt": 67.65, "ingepland": 0.0}, {"jaar": 2026, "maand": 6, "afdeling": "Keuken", "gewerkt": 1119.82, "ingepland": 1261.5}, {"jaar": 2026, "maand": 6, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2026, "maand": 6, "afdeling": "Restaurant", "gewerkt": 1251.44, "ingepland": 1476.0}, {"jaar": 2023, "maand": 1, "afdeling": "Extern", "gewerkt": 5.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 1, "afdeling": "Kantoor", "gewerkt": 14.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 1, "afdeling": "Keuken", "gewerkt": 1110.79, "ingepland": 1213.0}, {"jaar": 2023, "maand": 1, "afdeling": "Onderhoud", "gewerkt": 6.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 1, "afdeling": "Restaurant", "gewerkt": 1368.48, "ingepland": 1426.0}, {"jaar": 2023, "maand": 1, "afdeling": "Was", "gewerkt": 2.25, "ingepland": 0.0}, {"jaar": 2023, "maand": 7, "afdeling": "Keuken", "gewerkt": 907.85, "ingepland": 949.0}, {"jaar": 2023, "maand": 7, "afdeling": "Onderhoud", "gewerkt": 15.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 7, "afdeling": "Restaurant", "gewerkt": 1349.87, "ingepland": 1425.0}, {"jaar": 2023, "maand": 7, "afdeling": "Was", "gewerkt": 24.13, "ingepland": 0.0}, {"jaar": 2023, "maand": 8, "afdeling": "Kantoor", "gewerkt": 17.43, "ingepland": 0.0}, {"jaar": 2023, "maand": 8, "afdeling": "Keuken", "gewerkt": 1014.07, "ingepland": 1078.0}, {"jaar": 2023, "maand": 8, "afdeling": "Onderhoud", "gewerkt": 60.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 8, "afdeling": "Restaurant", "gewerkt": 1934.28, "ingepland": 1908.0}, {"jaar": 2023, "maand": 8, "afdeling": "Was", "gewerkt": 12.89, "ingepland": 0.0}, {"jaar": 2023, "maand": 9, "afdeling": "Extern", "gewerkt": 10.67, "ingepland": 0.0}, {"jaar": 2023, "maand": 9, "afdeling": "Kantoor", "gewerkt": 9.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 9, "afdeling": "Keuken", "gewerkt": 1015.28, "ingepland": 1047.5}, {"jaar": 2023, "maand": 9, "afdeling": "Onderhoud", "gewerkt": 12.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 9, "afdeling": "Restaurant", "gewerkt": 1792.66, "ingepland": 1744.5}, {"jaar": 2023, "maand": 9, "afdeling": "Was", "gewerkt": 11.15, "ingepland": 0.0}, {"jaar": 2023, "maand": 10, "afdeling": "Extern", "gewerkt": 24.9, "ingepland": 0.0}, {"jaar": 2023, "maand": 10, "afdeling": "Kantoor", "gewerkt": 18.7, "ingepland": 0.0}, {"jaar": 2023, "maand": 10, "afdeling": "Keuken", "gewerkt": 991.01, "ingepland": 1080.0}, {"jaar": 2023, "maand": 10, "afdeling": "Onderhoud", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 10, "afdeling": "Restaurant", "gewerkt": 1365.2, "ingepland": 1446.5}, {"jaar": 2023, "maand": 10, "afdeling": "Was", "gewerkt": 0.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 11, "afdeling": "Extern", "gewerkt": 12.67, "ingepland": 0.0}, {"jaar": 2023, "maand": 11, "afdeling": "Kantoor", "gewerkt": 28.33, "ingepland": 0.0}, {"jaar": 2023, "maand": 11, "afdeling": "Keuken", "gewerkt": 1137.01, "ingepland": 1186.25}, {"jaar": 2023, "maand": 11, "afdeling": "Onderhoud", "gewerkt": 9.0, "ingepland": 0.0}, {"jaar": 2023, "maand": 11, "afdeling": "Restaurant", "gewerkt": 1489.41, "ingepland": 1556.75}, {"jaar": 2023, "maand": 11, "afdeling": "Was", "gewerkt": 6.75, "ingepland": 0.0}, {"jaar": 2023, "maand": 2, "afdeling": "Kantoor", "gewerkt": 6.38, "ingepland": 0.0}, {"jaar": 2023, "maand": 2, "afdeling": "Keuken", "gewerkt": 1075.72, "ingepland": 1133.0}, {"jaar": 2023, "maand": 2, "afdeling": "Onderhoud", "gewerkt": 17.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 2, "afdeling": "Restaurant", "gewerkt": 1444.96, "ingepland": 1400.0}, {"jaar": 2023, "maand": 2, "afdeling": "Was", "gewerkt": 3.23, "ingepland": 0.0}]}, "Mirell": {"afdelingen": ["Extern", "Kantoor", "Keuken", "Onderhoud", "Restaurant"], "jaren": [2023, 2024, 2025, 2026], "records": [{"jaar": 2023, "maand": 2, "afdeling": "Restaurant", "gewerkt": 2866.31, "ingepland": 2932.0}, {"jaar": 2023, "maand": 2, "afdeling": "Keuken", "gewerkt": 1691.14, "ingepland": 1665.25}, {"jaar": 2023, "maand": 2, "afdeling": "Kantoor", "gewerkt": 247.75, "ingepland": 0.0}, {"jaar": 2023, "maand": 11, "afdeling": "Restaurant", "gewerkt": 3078.67, "ingepland": 3263.0}, {"jaar": 2023, "maand": 11, "afdeling": "Keuken", "gewerkt": 1788.54, "ingepland": 1889.5}, {"jaar": 2023, "maand": 11, "afdeling": "Kantoor", "gewerkt": 222.68, "ingepland": 0.0}, {"jaar": 2023, "maand": 12, "afdeling": "Restaurant", "gewerkt": 3224.86, "ingepland": 3277.5}, {"jaar": 2023, "maand": 12, "afdeling": "Keuken", "gewerkt": 1990.94, "ingepland": 1942.25}, {"jaar": 2023, "maand": 12, "afdeling": "Kantoor", "gewerkt": 86.58, "ingepland": 0.0}, {"jaar": 2024, "maand": 1, "afdeling": "Restaurant", "gewerkt": 2983.61, "ingepland": 3023.5}, {"jaar": 2024, "maand": 1, "afdeling": "Keuken", "gewerkt": 1682.42, "ingepland": 1879.5}, {"jaar": 2024, "maand": 1, "afdeling": "Kantoor", "gewerkt": 224.6, "ingepland": 0.0}, {"jaar": 2024, "maand": 2, "afdeling": "Restaurant", "gewerkt": 2933.3, "ingepland": 3197.0}, {"jaar": 2024, "maand": 2, "afdeling": "Keuken", "gewerkt": 1855.76, "ingepland": 2011.75}, {"jaar": 2024, "maand": 2, "afdeling": "Kantoor", "gewerkt": 120.55, "ingepland": 0.0}, {"jaar": 2024, "maand": 3, "afdeling": "Restaurant", "gewerkt": 3164.03, "ingepland": 3408.0}, {"jaar": 2024, "maand": 3, "afdeling": "Keuken", "gewerkt": 1971.95, "ingepland": 2012.25}, {"jaar": 2024, "maand": 3, "afdeling": "Kantoor", "gewerkt": 77.38, "ingepland": 0.0}, {"jaar": 2024, "maand": 4, "afdeling": "Restaurant", "gewerkt": 2901.04, "ingepland": 3326.75}, {"jaar": 2024, "maand": 4, "afdeling": "Keuken", "gewerkt": 1757.97, "ingepland": 1882.0}, {"jaar": 2024, "maand": 4, "afdeling": "Kantoor", "gewerkt": 145.19, "ingepland": 0.0}, {"jaar": 2024, "maand": 5, "afdeling": "Restaurant", "gewerkt": 3277.89, "ingepland": 3594.25}, {"jaar": 2024, "maand": 5, "afdeling": "Keuken", "gewerkt": 1961.7, "ingepland": 2029.25}, {"jaar": 2024, "maand": 5, "afdeling": "Kantoor", "gewerkt": 139.1, "ingepland": 0.0}, {"jaar": 2024, "maand": 6, "afdeling": "Restaurant", "gewerkt": 3353.77, "ingepland": 3745.5}, {"jaar": 2024, "maand": 6, "afdeling": "Keuken", "gewerkt": 1966.93, "ingepland": 2021.5}, {"jaar": 2024, "maand": 6, "afdeling": "Kantoor", "gewerkt": 106.34, "ingepland": 0.0}, {"jaar": 2024, "maand": 7, "afdeling": "Restaurant", "gewerkt": 3374.49, "ingepland": 3772.0}, {"jaar": 2024, "maand": 7, "afdeling": "Keuken", "gewerkt": 2177.43, "ingepland": 2254.75}, {"jaar": 2024, "maand": 7, "afdeling": "Kantoor", "gewerkt": 83.88, "ingepland": 0.0}, {"jaar": 2024, "maand": 8, "afdeling": "Restaurant", "gewerkt": 4069.97, "ingepland": 4311.75}, {"jaar": 2024, "maand": 8, "afdeling": "Keuken", "gewerkt": 2069.87, "ingepland": 2134.0}, {"jaar": 2024, "maand": 8, "afdeling": "Kantoor", "gewerkt": 172.44, "ingepland": 0.0}, {"jaar": 2023, "maand": 3, "afdeling": "Restaurant", "gewerkt": 3235.19, "ingepland": 3295.5}, {"jaar": 2023, "maand": 3, "afdeling": "Keuken", "gewerkt": 1761.34, "ingepland": 1855.75}, {"jaar": 2023, "maand": 3, "afdeling": "Kantoor", "gewerkt": 325.84, "ingepland": 0.0}, {"jaar": 2024, "maand": 9, "afdeling": "Restaurant", "gewerkt": 2908.04, "ingepland": 3365.25}, {"jaar": 2024, "maand": 9, "afdeling": "Keuken", "gewerkt": 1811.44, "ingepland": 1924.25}, {"jaar": 2024, "maand": 9, "afdeling": "Kantoor", "gewerkt": 130.26, "ingepland": 0.0}, {"jaar": 2024, "maand": 10, "afdeling": "Restaurant", "gewerkt": 3250.06, "ingepland": 3659.5}, {"jaar": 2024, "maand": 10, "afdeling": "Keuken", "gewerkt": 2133.4, "ingepland": 2199.5}, {"jaar": 2024, "maand": 10, "afdeling": "Kantoor", "gewerkt": 176.63, "ingepland": 0.0}, {"jaar": 2024, "maand": 11, "afdeling": "Restaurant", "gewerkt": 3206.19, "ingepland": 3490.25}, {"jaar": 2024, "maand": 11, "afdeling": "Keuken", "gewerkt": 2060.28, "ingepland": 2115.5}, {"jaar": 2024, "maand": 11, "afdeling": "Kantoor", "gewerkt": 130.5, "ingepland": 0.0}, {"jaar": 2024, "maand": 12, "afdeling": "Restaurant", "gewerkt": 2979.43, "ingepland": 3369.25}, {"jaar": 2024, "maand": 12, "afdeling": "Keuken", "gewerkt": 2050.32, "ingepland": 2119.25}, {"jaar": 2024, "maand": 12, "afdeling": "Kantoor", "gewerkt": 184.93, "ingepland": 0.0}, {"jaar": 2024, "maand": 12, "afdeling": "Extern", "gewerkt": 20.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 1, "afdeling": "Restaurant", "gewerkt": 3110.06, "ingepland": 3341.0}, {"jaar": 2025, "maand": 1, "afdeling": "Keuken", "gewerkt": 2010.99, "ingepland": 2031.25}, {"jaar": 2025, "maand": 1, "afdeling": "Kantoor", "gewerkt": 198.11, "ingepland": 0.0}, {"jaar": 2025, "maand": 2, "afdeling": "Restaurant", "gewerkt": 2872.55, "ingepland": 3249.0}, {"jaar": 2025, "maand": 2, "afdeling": "Keuken", "gewerkt": 1667.35, "ingepland": 1716.25}, {"jaar": 2025, "maand": 2, "afdeling": "Kantoor", "gewerkt": 164.57, "ingepland": 0.0}, {"jaar": 2025, "maand": 3, "afdeling": "Restaurant", "gewerkt": 3172.08, "ingepland": 3463.0}, {"jaar": 2025, "maand": 3, "afdeling": "Keuken", "gewerkt": 2039.15, "ingepland": 1943.0}, {"jaar": 2025, "maand": 3, "afdeling": "Kantoor", "gewerkt": 201.47, "ingepland": 0.0}, {"jaar": 2025, "maand": 4, "afdeling": "Restaurant", "gewerkt": 3304.01, "ingepland": 3735.25}, {"jaar": 2025, "maand": 4, "afdeling": "Keuken", "gewerkt": 2059.5, "ingepland": 2028.0}, {"jaar": 2025, "maand": 4, "afdeling": "Kantoor", "gewerkt": 169.41, "ingepland": 0.0}, {"jaar": 2025, "maand": 5, "afdeling": "Restaurant", "gewerkt": 3521.08, "ingepland": 3940.25}, {"jaar": 2025, "maand": 5, "afdeling": "Keuken", "gewerkt": 2100.72, "ingepland": 2120.75}, {"jaar": 2025, "maand": 5, "afdeling": "Kantoor", "gewerkt": 215.45, "ingepland": 0.0}, {"jaar": 2025, "maand": 6, "afdeling": "Restaurant", "gewerkt": 3297.8, "ingepland": 3788.0}, {"jaar": 2025, "maand": 6, "afdeling": "Keuken", "gewerkt": 2214.15, "ingepland": 2147.25}, {"jaar": 2025, "maand": 6, "afdeling": "Kantoor", "gewerkt": 201.15, "ingepland": 0.0}, {"jaar": 2025, "maand": 6, "afdeling": "Extern", "gewerkt": 12.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 4, "afdeling": "Restaurant", "gewerkt": 3274.87, "ingepland": 3355.5}, {"jaar": 2023, "maand": 4, "afdeling": "Keuken", "gewerkt": 1892.61, "ingepland": 1902.0}, {"jaar": 2023, "maand": 4, "afdeling": "Kantoor", "gewerkt": 154.96, "ingepland": 0.0}, {"jaar": 2023, "maand": 4, "afdeling": "Onderhoud", "gewerkt": 8.0, "ingepland": 0.0}, {"jaar": 2025, "maand": 7, "afdeling": "Restaurant", "gewerkt": 3431.75, "ingepland": 3908.0}, {"jaar": 2025, "maand": 7, "afdeling": "Keuken", "gewerkt": 2477.47, "ingepland": 2353.25}, {"jaar": 2025, "maand": 7, "afdeling": "Kantoor", "gewerkt": 207.06, "ingepland": 0.0}, {"jaar": 2025, "maand": 8, "afdeling": "Restaurant", "gewerkt": 4008.24, "ingepland": 4416.0}, {"jaar": 2025, "maand": 8, "afdeling": "Keuken", "gewerkt": 2514.97, "ingepland": 2477.75}, {"jaar": 2025, "maand": 8, "afdeling": "Kantoor", "gewerkt": 158.14, "ingepland": 0.0}, {"jaar": 2025, "maand": 9, "afdeling": "Restaurant", "gewerkt": 2756.08, "ingepland": 3068.75}, {"jaar": 2025, "maand": 9, "afdeling": "Keuken", "gewerkt": 2295.42, "ingepland": 2234.0}, {"jaar": 2025, "maand": 9, "afdeling": "Kantoor", "gewerkt": 188.03, "ingepland": 0.0}, {"jaar": 2025, "maand": 10, "afdeling": "Restaurant", "gewerkt": 3035.76, "ingepland": 3327.0}, {"jaar": 2025, "maand": 10, "afdeling": "Keuken", "gewerkt": 2299.39, "ingepland": 2280.25}, {"jaar": 2025, "maand": 10, "afdeling": "Kantoor", "gewerkt": 139.03, "ingepland": 0.0}, {"jaar": 2025, "maand": 10, "afdeling": "Onderhoud", "gewerkt": 26.5, "ingepland": 0.0}, {"jaar": 2025, "maand": 11, "afdeling": "Restaurant", "gewerkt": 3094.23, "ingepland": 3354.5}, {"jaar": 2025, "maand": 11, "afdeling": "Keuken", "gewerkt": 2210.15, "ingepland": 2215.0}, {"jaar": 2025, "maand": 11, "afdeling": "Kantoor", "gewerkt": 178.73, "ingepland": 0.0}, {"jaar": 2025, "maand": 12, "afdeling": "Restaurant", "gewerkt": 2944.88, "ingepland": 3275.0}, {"jaar": 2025, "maand": 12, "afdeling": "Keuken", "gewerkt": 2169.96, "ingepland": 2363.5}, {"jaar": 2025, "maand": 12, "afdeling": "Kantoor", "gewerkt": 195.88, "ingepland": 0.0}, {"jaar": 2026, "maand": 1, "afdeling": "Restaurant", "gewerkt": 2985.68, "ingepland": 3075.75}, {"jaar": 2026, "maand": 1, "afdeling": "Keuken", "gewerkt": 2148.36, "ingepland": 2249.25}, {"jaar": 2026, "maand": 1, "afdeling": "Kantoor", "gewerkt": 183.38, "ingepland": 0.0}, {"jaar": 2026, "maand": 2, "afdeling": "Restaurant", "gewerkt": 2594.04, "ingepland": 2880.0}, {"jaar": 2026, "maand": 2, "afdeling": "Keuken", "gewerkt": 1928.63, "ingepland": 1972.0}, {"jaar": 2026, "maand": 2, "afdeling": "Kantoor", "gewerkt": 214.64, "ingepland": 0.0}, {"jaar": 2026, "maand": 3, "afdeling": "Restaurant", "gewerkt": 3091.3, "ingepland": 3416.0}, {"jaar": 2026, "maand": 3, "afdeling": "Keuken", "gewerkt": 2144.34, "ingepland": 2187.0}, {"jaar": 2026, "maand": 3, "afdeling": "Kantoor", "gewerkt": 262.46, "ingepland": 0.0}, {"jaar": 2026, "maand": 4, "afdeling": "Restaurant", "gewerkt": 3310.78, "ingepland": 3566.75}, {"jaar": 2026, "maand": 4, "afdeling": "Keuken", "gewerkt": 2225.93, "ingepland": 2324.25}, {"jaar": 2026, "maand": 4, "afdeling": "Kantoor", "gewerkt": 211.7, "ingepland": 0.0}, {"jaar": 2023, "maand": 5, "afdeling": "Restaurant", "gewerkt": 3454.23, "ingepland": 3384.5}, {"jaar": 2023, "maand": 5, "afdeling": "Keuken", "gewerkt": 1917.37, "ingepland": 1936.0}, {"jaar": 2023, "maand": 5, "afdeling": "Kantoor", "gewerkt": 214.74, "ingepland": 0.0}, {"jaar": 2026, "maand": 5, "afdeling": "Restaurant", "gewerkt": 3359.39, "ingepland": 3719.25}, {"jaar": 2026, "maand": 5, "afdeling": "Keuken", "gewerkt": 2389.18, "ingepland": 2412.25}, {"jaar": 2026, "maand": 5, "afdeling": "Kantoor", "gewerkt": 209.96, "ingepland": 0.0}, {"jaar": 2026, "maand": 6, "afdeling": "Restaurant", "gewerkt": 3170.43, "ingepland": 3387.25}, {"jaar": 2026, "maand": 6, "afdeling": "Keuken", "gewerkt": 2077.6, "ingepland": 2105.5}, {"jaar": 2026, "maand": 6, "afdeling": "Kantoor", "gewerkt": 417.49, "ingepland": 0.0}, {"jaar": 2023, "maand": 6, "afdeling": "Restaurant", "gewerkt": 3383.6, "ingepland": 3393.0}, {"jaar": 2023, "maand": 6, "afdeling": "Keuken", "gewerkt": 1804.57, "ingepland": 1715.0}, {"jaar": 2023, "maand": 6, "afdeling": "Kantoor", "gewerkt": 199.7, "ingepland": 0.0}, {"jaar": 2023, "maand": 6, "afdeling": "Onderhoud", "gewerkt": 7.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 7, "afdeling": "Restaurant", "gewerkt": 3474.92, "ingepland": 3585.0}, {"jaar": 2023, "maand": 7, "afdeling": "Keuken", "gewerkt": 1915.49, "ingepland": 1924.0}, {"jaar": 2023, "maand": 7, "afdeling": "Kantoor", "gewerkt": 162.05, "ingepland": 0.0}, {"jaar": 2023, "maand": 8, "afdeling": "Restaurant", "gewerkt": 4017.69, "ingepland": 3915.0}, {"jaar": 2023, "maand": 8, "afdeling": "Keuken", "gewerkt": 2034.5, "ingepland": 2034.25}, {"jaar": 2023, "maand": 8, "afdeling": "Kantoor", "gewerkt": 192.5, "ingepland": 0.0}, {"jaar": 2023, "maand": 9, "afdeling": "Restaurant", "gewerkt": 3284.3, "ingepland": 3438.5}, {"jaar": 2023, "maand": 9, "afdeling": "Keuken", "gewerkt": 1834.45, "ingepland": 1901.75}, {"jaar": 2023, "maand": 9, "afdeling": "Kantoor", "gewerkt": 125.56, "ingepland": 0.0}, {"jaar": 2023, "maand": 10, "afdeling": "Restaurant", "gewerkt": 3214.01, "ingepland": 3394.0}, {"jaar": 2023, "maand": 10, "afdeling": "Keuken", "gewerkt": 1919.97, "ingepland": 1984.5}, {"jaar": 2023, "maand": 10, "afdeling": "Kantoor", "gewerkt": 203.6, "ingepland": 0.0}, {"jaar": 2023, "maand": 1, "afdeling": "Restaurant", "gewerkt": 3111.06, "ingepland": 3146.5}, {"jaar": 2023, "maand": 1, "afdeling": "Keuken", "gewerkt": 1755.91, "ingepland": 1741.5}, {"jaar": 2023, "maand": 1, "afdeling": "Kantoor", "gewerkt": 311.11, "ingepland": 0.0}, {"jaar": 2023, "maand": 1, "afdeling": "Extern", "gewerkt": 5.08, "ingepland": 0.0}]}};
+const MAAND_NAMEN = ["", "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const MAAND_NAMEN_LANG = ["", "januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+const YEAR_COLORS = { 2023: "#95a5a6", 2024: "#2980b9", 2025: "#f5a623", 2026: "#e94560" };
+const DEPT_COLORS = ["#0f3460","#e94560","#f5a623","#27ae60","#8e44ad","#16a085","#d35400","#2980b9"];
+
+let state = { zaak: "Bij5", afdeling: "Alle", jaren: [] };
+let monthChart = null, yearChart = null;
+
+function deptColor(afdeling, list) {
+  const idx = list.indexOf(afdeling);
+  return DEPT_COLORS[idx % DEPT_COLORS.length];
+}
+
+function setZaak(zaak) {
+  state.zaak = zaak;
+  const zdata = DATA[zaak];
+  state.jaren = [...zdata.jaren];
+  state.afdeling = "Alle";
+  render();
+}
+
+function toggleAfdeling(afd) {
+  state.afdeling = afd;
+  render();
+}
+
+function toggleJaar(jaar) {
+  const i = state.jaren.indexOf(jaar);
+  if (i >= 0) {
+    if (state.jaren.length > 1) state.jaren.splice(i, 1);
+  } else {
+    state.jaren.push(jaar);
+    state.jaren.sort();
+  }
+  render();
+}
+
+function filteredRecords() {
+  const zdata = DATA[state.zaak];
+  return zdata.records.filter(r =>
+    state.jaren.includes(r.jaar) &&
+    (state.afdeling === "Alle" || r.afdeling === state.afdeling)
+  );
+}
+
+function sumHours(recs) {
+  return recs.reduce((s, r) => s + r.gewerkt, 0);
+}
+
+function render() {
+  const zaak = state.zaak;
+  const zdata = DATA[zaak];
+  const accent = zaak === "Bij5" ? "#16a085" : "#0f3460";
+
+  // header
+  document.getElementById("mainHeader").className = zaak === "Bij5" ? "zaak-bij5" : "zaak-mirell";
+  document.getElementById("btnBij5").className = "zaak-btn bij5" + (zaak === "Bij5" ? " active" : "");
+  document.getElementById("btnMirell").className = "zaak-btn mirell" + (zaak === "Mirell" ? " active" : "");
+  document.getElementById("headerTitle").textContent = "Uren Overzicht — " + zaak;
+  document.getElementById("headerSubtitle").textContent = "Gewerkte uren per afdeling, per maand en per jaar (" + zdata.jaren[0] + " – " + zdata.jaren[zdata.jaren.length-1] + ")";
+
+  // afdeling chips
+  const afdChips = document.getElementById("afdelingChips");
+  afdChips.innerHTML = "";
+  const afdList = ["Alle", ...zdata.afdelingen];
+  afdList.forEach(a => {
+    const btn = document.createElement("button");
+    btn.className = "chip" + (state.afdeling === a ? " active" : "");
+    btn.textContent = a === "Restaurant" ? "Restaurant / Bediening" : a;
+    btn.style.background = state.afdeling === a ? accent : "#fff";
+    btn.style.borderColor = state.afdeling === a ? accent : "#dde1e7";
+    btn.onclick = () => toggleAfdeling(a);
+    afdChips.appendChild(btn);
+  });
+
+  // jaar chips
+  const jaarChips = document.getElementById("jaarChips");
+  jaarChips.innerHTML = "";
+  zdata.jaren.forEach(j => {
+    const active = state.jaren.includes(j);
+    const btn = document.createElement("button");
+    btn.className = "chip" + (active ? " active" : "");
+    btn.textContent = j;
+    btn.style.background = active ? (YEAR_COLORS[j] || accent) : "#fff";
+    btn.style.borderColor = active ? (YEAR_COLORS[j] || accent) : "#dde1e7";
+    btn.onclick = () => toggleJaar(j);
+    jaarChips.appendChild(btn);
+  });
+
+  renderKPIs(accent);
+  renderMonthChart(accent);
+  renderYearChart();
+  renderTable();
+}
+
+function renderKPIs(accent) {
+  const recs = filteredRecords();
+  const grid = document.getElementById("kpiGrid");
+  grid.innerHTML = "";
+
+  const total = sumHours(recs);
+  const jaren = [...state.jaren].sort();
+  const laatsteJaar = jaren[jaren.length - 1];
+  const vorigJaar = jaren[jaren.length - 2];
+
+  const totLaatste = sumHours(recs.filter(r => r.jaar === laatsteJaar));
+  const totVorig = vorigJaar ? sumHours(recs.filter(r => r.jaar === vorigJaar)) : null;
+
+  const maandenMetData = new Set(recs.map(r => r.jaar + "-" + r.maand)).size;
+  const gemPerMaand = maandenMetData ? total / maandenMetData : 0;
+
+  // beste maand (hoogste som over alle geselecteerde jaren, per jaar+maand combinatie)
+  const byKey = {};
+  recs.forEach(r => {
+    const k = r.jaar + "-" + r.maand;
+    byKey[k] = (byKey[k] || 0) + r.gewerkt;
+  });
+  let besteKey = null, besteVal = -1;
+  Object.entries(byKey).forEach(([k, v]) => { if (v > besteVal) { besteVal = v; besteKey = k; } });
+  let besteLabel = "–";
+  if (besteKey) {
+    const [jj, mm] = besteKey.split("-").map(Number);
+    besteLabel = MAAND_NAMEN_LANG[mm] + " " + jj;
+  }
+
+  const cards = [
+    { label: "Totaal uren (selectie)", value: total.toLocaleString('nl-NL', {maximumFractionDigits:0}), sub: state.afdeling === "Alle" ? "Alle afdelingen" : state.afdeling },
+    { label: laatsteJaar + " tot nu toe", value: totLaatste.toLocaleString('nl-NL', {maximumFractionDigits:0}), diff: totVorig !== null ? diffLine(totLaatste, totVorig, vorigJaar) : null },
+    { label: "Gem. per maand", value: gemPerMaand.toLocaleString('nl-NL', {maximumFractionDigits:0}), sub: maandenMetData + " maanden met data" },
+    { label: "Drukste maand", value: besteLabel, sub: besteVal >= 0 ? besteVal.toLocaleString('nl-NL', {maximumFractionDigits:0}) + " uur" : "" },
+  ];
+
+  cards.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "kpi-card";
+    div.style.borderTopColor = accent;
+    div.innerHTML = `
+      <div class="kpi-label">${c.label}</div>
+      <div class="kpi-value">${c.value}</div>
+      ${c.sub ? `<div class="kpi-sub">${c.sub}</div>` : ""}
+      ${c.diff ? c.diff : ""}
+    `;
+    grid.appendChild(div);
+  });
+}
+
+function diffLine(a, b, vsJaar) {
+  const diff = a - b;
+  const pct = b !== 0 ? (diff / b * 100) : 0;
+  const cls = diff >= 0 ? "pos" : "neg";
+  const arrow = diff >= 0 ? "▲" : "▼";
+  return `<div class="kpi-diff ${cls}">${arrow} ${Math.abs(diff).toLocaleString('nl-NL',{maximumFractionDigits:0})} uur (${pct>=0?'+':''}${pct.toFixed(1)}%) vs ${vsJaar}</div>`;
+}
+
+function renderMonthChart(accent) {
+  const zdata = DATA[state.zaak];
+  const recs = filteredRecords();
+  const jaren = [...state.jaren].sort();
+
+  const datasets = jaren.map(j => {
+    const perMaand = new Array(13).fill(0);
+    let heeftData = new Array(13).fill(false);
+    recs.filter(r => r.jaar === j).forEach(r => { perMaand[r.maand] += r.gewerkt; heeftData[r.maand] = true; });
+    return {
+      label: String(j),
+      data: perMaand.slice(1).map((v, i) => heeftData[i+1] ? v : null),
+      backgroundColor: YEAR_COLORS[j] || accent,
+      borderRadius: 6,
+    };
+  });
+
+  const ctx = document.getElementById("monthChart").getContext("2d");
+  if (monthChart) monthChart.destroy();
+  monthChart = new Chart(ctx, {
+    type: "bar",
+    data: { labels: MAAND_NAMEN.slice(1), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "top" }, tooltip: { callbacks: { label: (c) => c.dataset.label + ": " + (c.raw !== null ? c.raw.toLocaleString('nl-NL',{maximumFractionDigits:1}) + " uur" : "geen data") } } },
+      scales: { y: { beginAtZero: true, title: { display: true, text: "Uren" } } }
+    }
+  });
+}
+
+function renderYearChart() {
+  const zdata = DATA[state.zaak];
+  const jaren = [...state.jaren].sort();
+  const afdList = state.afdeling === "Alle" ? zdata.afdelingen : [state.afdeling];
+
+  const datasets = afdList.map(afd => ({
+    label: afd === "Restaurant" ? "Restaurant/Bediening" : afd,
+    data: jaren.map(j => sumHours(zdata.records.filter(r => r.jaar === j && r.afdeling === afd))),
+    backgroundColor: deptColor(afd, zdata.afdelingen),
+    stack: "s",
+    borderRadius: 4,
+  }));
+
+  const ctx = document.getElementById("yearChart").getContext("2d");
+  if (yearChart) yearChart.destroy();
+  yearChart = new Chart(ctx, {
+    type: "bar",
+    data: { labels: jaren.map(String), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "top", labels: { boxWidth: 12 } } },
+      scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "Uren" } } }
+    }
+  });
+}
+
+function renderTable() {
+  const zdata = DATA[state.zaak];
+  const jaren = [...state.jaren].sort();
+  const recs = filteredRecords();
+
+  document.getElementById("tableTitle").textContent =
+    "Uren per maand — " + (state.afdeling === "Alle" ? "alle afdelingen" : (state.afdeling === "Restaurant" ? "Restaurant/Bediening" : state.afdeling)) + " (" + state.zaak + ")";
+
+  const table = document.getElementById("detailTable");
+  let thead = "<thead><tr><th>Maand</th>" + jaren.map(j => `<th>${j}</th>`).join("") + "</tr></thead>";
+
+  const byKey = {};
+  recs.forEach(r => {
+    const k = r.maand + "-" + r.jaar;
+    byKey[k] = (byKey[k] || 0) + r.gewerkt;
+  });
+
+  let rows = "";
+  const colTotals = new Array(jaren.length).fill(0);
+  for (let m = 1; m <= 12; m++) {
+    let cells = jaren.map((j, i) => {
+      const k = m + "-" + j;
+      const v = byKey[k];
+      if (v === undefined) return "<td>–</td>";
+      colTotals[i] += v;
+      return `<td>${v.toLocaleString('nl-NL',{maximumFractionDigits:1})}</td>`;
+    }).join("");
+    rows += `<tr><td>${MAAND_NAMEN_LANG[m]}</td>${cells}</tr>`;
+  }
+  const tfoot = "<tfoot><tr><td>Totaal</td>" + colTotals.map(v => `<td>${v.toLocaleString('nl-NL',{maximumFractionDigits:0})}</td>`).join("") + "</tr></tfoot>";
+
+  table.innerHTML = thead + "<tbody>" + rows + "</tbody>" + tfoot;
+}
+
+// init
+setZaak("Bij5");
+</script>
+</body>
+</html>
